@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>โปรแกรมประเมินน้ำหนักวัสดุกองด้วยสายตา</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        /* Base */
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+        body {
+            font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #fafaf9; /* Stone-50 */
+            -webkit-font-smoothing: antialiased;
+            overscroll-behavior: none;
+        }
+
+        /* Prevent iOS zoom on focus (font-size must be >= 16px) */
+        input, select, textarea, button {
+            font-size: 16px !important;
+            -webkit-appearance: none;
+            appearance: none;
+            border-radius: 0.5rem;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        .input-group {
+            display: none;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        .input-group.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Shape cards */
+        .shape-card {
+            border: 2px solid #e7e5e4; /* Stone-200 */
+            border-radius: 0.75rem;
+            padding: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background-color: white;
+            text-align: center;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .shape-card:hover, .shape-card:active {
+            border-color: #fcd34d; /* Amber-300 */
+            background-color: #fffbeb; /* Amber-50 */
+        }
+        .shape-card.selected {
+            border-color: #d97706; /* Amber-600 */
+            background-color: #fffbeb; /* Amber-50 */
+            box-shadow: 0 4px 6px -1px rgba(217, 119, 6, 0.2);
+        }
+        .shape-card svg {
+            margin: 0 auto;
+            height: 70px;
+            width: auto;
+            display: block;
+        }
+
+        /* iOS safe area */
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 0);
+        }
+
+        /* Loading overlay for export */
+        #export-loading {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.75); /* Dark slate backdrop */
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            color: #fcd34d; /* Gold text */
+            font-size: 18px;
+            flex-direction: column;
+            gap: 12px;
+        }
+        #export-loading.show {
+            display: flex;
+        }
+
+        /* Preview modal for iOS save */
+        #ios-preview-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 10000;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            padding-bottom: calc(16px + env(safe-area-inset-bottom, 0));
+        }
+        #ios-preview-modal.show {
+            display: flex;
+        }
+        #ios-preview-modal img {
+            max-width: 100%;
+            max-height: 70vh;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(251, 191, 36, 0.2); /* Gold glow */
+            object-fit: contain;
+            background: #1e293b;
+        }
+
+        /* Confirm clear modal */
+        #confirm-clear-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.7);
+            z-index: 10002;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #confirm-clear-modal.show {
+            display: flex;
+        }
+
+        /* Gradient text utility */
+        .text-gradient-gold {
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-image: linear-gradient(to right, #fde047, #f59e0b, #d97706);
+        }
+    </style>
+</head>
+<body class="text-stone-800 p-4 md:p-8 safe-bottom">
+    <!-- Loading for export -->
+    <div id="export-loading">
+        <svg class="animate-spin h-10 w-10 text-yellow-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span class="font-medium text-yellow-400">กำลังสร้างรูปภาพ...</span>
+    </div>
+
+    <!-- iOS Preview Modal -->
+    <div id="ios-preview-modal">
+        <p class="text-white text-center mb-3 text-base font-medium px-4">
+            กดค้างที่รูปภาพด้านล่าง แล้วเลือก “บันทึกรูปภาพ”
+        </p>
+        <img id="ios-preview-img" src="" alt="ผลการประเมิน">
+        <button onclick="closeIosPreview()" class="mt-5 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 text-slate-900 font-bold px-8 py-3 rounded-xl shadow-lg transition">
+            ปิด
+        </button>
+    </div>
+
+    <!-- กล่องยืนยันก่อนล้างข้อมูล -->
+    <div id="confirm-clear-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-clear-title" onclick="if(event.target===this) closeConfirmClear()">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center border-t-4 border-yellow-500">
+            <div class="mx-auto mb-3 w-12 h-12 rounded-full bg-red-50 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+            </div>
+            <h3 id="confirm-clear-title" class="text-lg font-bold text-stone-800 mb-1">ล้างข้อมูลทั้งหมด?</h3>
+            <p class="text-sm text-stone-500 mb-5">ข้อมูลที่กรอก รูปภาพ และผลการคำนวณจะถูกลบทั้งหมด</p>
+            <div class="flex gap-3">
+                <button type="button" onclick="closeConfirmClear()" class="flex-1 bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold py-3 rounded-lg transition active:scale-[0.98]">ยกเลิก</button>
+                <button type="button" id="btn-confirm-clear" onclick="doClearAll()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg shadow transition active:scale-[0.98]">ล้างข้อมูล</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="export-target" class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden pb-4 border border-stone-200">
+       
+        <!-- Header (Luxury Dark with Gold Accents) -->
+        <div class="bg-slate-900 relative p-5 md:p-6 text-center shadow-inner overflow-hidden border-b-4 border-yellow-500">
+            <!-- Subtle background glow effect -->
+            <div class="absolute inset-0 bg-gradient-to-b from-yellow-500/10 to-transparent pointer-events-none"></div>
+            
+            <h1 class="text-xl md:text-3xl font-extrabold mb-1 md:mb-2 leading-tight text-gradient-gold drop-shadow-md relative z-10">
+                โปรแกรมประเมินน้ำหนักวัสดุกองด้วยสายตา
+            </h1>
+            <p class="text-yellow-200/80 text-sm md:text-base font-medium relative z-10">คำนวณปริมาตรและน้ำหนักโดยประมาณ สำหรับการจัดการเชื้อเพลิงและคลังสินค้า</p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row p-4 md:p-6 gap-6 md:gap-8">
+           
+            <!-- ส่วนซ้าย: อัปโหลดรูปภาพอ้างอิง -->
+            <div class="w-full lg:w-4/12 flex flex-col gap-4">
+                <div id="upload-section" class="bg-stone-50 border-2 border-dashed border-stone-300 rounded-xl p-6 text-center hover:bg-stone-100 transition h-full flex flex-col justify-center items-center min-h-[250px]">
+                    <h2 class="text-base md:text-lg font-semibold text-stone-700 mb-2 flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        ถ่ายหรืออัปโหลดรูปภาพ
+                    </h2>
+                    <p class="text-sm text-stone-500 mb-4">เพื่อใช้เทียบรูปทรงและกะระยะ (ไม่บังคับ)</p>
+                    <input type="file" id="imageUpload" accept="image/*" class="hidden">
+                    <button type="button" onclick="document.getElementById('imageUpload').click()" class="bg-white border border-yellow-400 text-yellow-700 px-5 py-2.5 rounded-lg shadow-sm hover:bg-yellow-50 hover:border-yellow-500 focus:outline-none focus:ring-2 focus:ring-yellow-500 transition font-medium text-sm w-full max-w-[200px]">
+                        เลือกรูป / ถ่ายรูป
+                    </button>
+                </div>
+               
+                <!-- คอนเทนเนอร์แสดงรูปภาพ -->
+                <div id="imagePreviewContainer" class="hidden rounded-xl overflow-hidden border border-stone-200 shadow-sm bg-stone-100 h-64 md:h-full min-h-[250px] relative flex items-center justify-center group">
+                    <img id="imagePreview" src="" alt="ภาพพรีวิว" class="max-h-full max-w-full object-contain">
+                    <button type="button" id="btn-remove-img" onclick="removeImage()" class="absolute top-2 right-2 bg-red-600 text-white p-2 rounded-full hover:bg-red-700 shadow-md opacity-90 transition" aria-label="ลบรูป">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ส่วนขวา: เครื่องคิดเลข -->
+            <div class="w-full lg:w-8/12 flex flex-col gap-5 md:gap-6">
+               
+                <!-- ข้อมูลทั่วไป -->
+                <div class="bg-white p-1">
+                    <label class="flex items-center gap-2 text-base font-bold text-stone-800 mb-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 md:h-6 md:w-6 text-yellow-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        ข้อมูลทั่วไป (ไม่บังคับ)
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                        <div>
+                            <label class="block text-xs text-stone-500 font-medium mb-1">ชื่อผู้ประเมิน:</label>
+                            <input type="text" id="assessorName" class="w-full p-3 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none shadow-sm transition" placeholder="ระบุชื่อ-นามสกุล หรือ รหัส" autocomplete="name">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-stone-500 font-medium mb-1">หมายเหตุ:</label>
+                            <input type="text" id="remarkInput" class="w-full p-3 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none shadow-sm transition" placeholder="เช่น กองที่ 1, โกดัง A...">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1. เลือกวัสดุ (รูปแบบใหม่ ธีมทอง) -->
+                <div class="bg-white p-1">
+                    <label class="flex items-center gap-2 text-base font-bold text-stone-800 mb-2">
+                        <span class="bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm flex-shrink-0 shadow-sm">1</span>
+                        เลือกชนิดเชื้อเพลิง/วัสดุ
+                    </label>
+                    
+                    <div class="flex flex-col gap-3">
+                        <!-- Dropdown เลือกวัสดุ -->
+                        <div class="relative">
+                            <select id="materialSelect" onchange="handleMaterialChange()" class="w-full p-3 pr-10 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none shadow-sm bg-white font-medium text-stone-700 transition cursor-pointer">
+                                <!-- จะถูกเติมข้อมูลด้วย JavaScript -->
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-yellow-600">
+                                <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                                </svg>
+                            </div>
+                        </div>
+                        
+                        <!-- Panel แสดงค่าและแก้ไข %MC -->
+                        <div class="bg-amber-50/50 border border-amber-200 rounded-xl p-4 shadow-sm">
+                            
+                            <!-- ส่วนของ Dry และ MC (สำหรับเลือกจากระบบ) -->
+                            <div id="normal-panel" class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs text-amber-900 font-semibold mb-1">Dry Bulk Density</label>
+                                    <div class="w-full p-2.5 bg-white border border-amber-200 rounded-lg text-stone-500 text-right shadow-inner">
+                                        <span id="display-dry">0.00</span> <span class="text-xs">kg/m³</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-amber-900 font-semibold mb-1">%MCdry (ปรับแก้ได้)</label>
+                                    <div class="relative group">
+                                        <input type="number" id="input-mc" oninput="calculateWetDensity()" inputmode="decimal" step="any" min="0" class="w-full p-2.5 bg-yellow-100 border border-yellow-300 text-stone-800 font-bold rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none shadow-sm text-right pr-8 transition-colors" placeholder="0.0">
+                                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-yellow-700 group-focus-within:text-yellow-600">%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ส่วนของกรอกเอง (Custom) -->
+                            <div id="custom-panel" class="hidden">
+                                <div>
+                                    <label class="block text-xs text-amber-900 font-semibold mb-1">ชื่อชนิดเชื้อเพลิง/วัสดุ (กำหนดเอง)</label>
+                                    <input type="text" id="custom-material-name" class="w-full p-2.5 bg-white border border-yellow-400 text-stone-800 font-bold rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none shadow-sm transition-colors" placeholder="ระบุชื่อวัสดุ เช่น กะลาปาล์ม...">
+                                </div>
+                            </div>
+                            
+                            <div class="mt-4 pt-3 border-t border-amber-200/60 relative z-20">
+                                <label class="flex justify-between items-center text-sm font-bold text-slate-800">
+                                    <span>Wet Bulk Density (ปรับแก้ได้)</span>
+                                    <div class="relative w-1/2 sm:w-1/3">
+                                        <input type="number" id="input-wet" oninput="handleManualWetChange()" inputmode="decimal" step="any" min="0" class="w-full p-2.5 bg-gradient-to-r from-slate-800 to-slate-900 text-yellow-400 border border-yellow-500/50 font-bold rounded-lg outline-none shadow-md text-right pr-14 placeholder-yellow-700/50 transition-all focus:ring-2 focus:ring-yellow-400" placeholder="0.00">
+                                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-yellow-500 font-medium pointer-events-none">kg/m³</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. เลือกรูปทรง (ธีมทอง) -->
+                <div class="bg-white p-1">
+                    <label class="flex items-center gap-2 text-base font-bold text-stone-800 mb-3">
+                        <span class="bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm flex-shrink-0 shadow-sm">2</span>
+                        เทียบและเลือกรูปทรงกองวัสดุ
+                    </label>
+                   
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
+                        <div class="shape-card selected" id="card-truncated" onclick="selectShape('truncated')">
+                            <svg viewBox="0 0 100 80">
+                                <polygon points="10,75 70,75 90,55 30,55" fill="#fef3c7" stroke="#eab308" stroke-width="1.5"/>
+                                <polygon points="30,25 65,25 75,15 40,15" fill="#fde047" stroke="#ca8a04" stroke-width="1.5"/>
+                                <polygon points="10,75 70,75 65,25 30,25" fill="#fef3c7" stroke="#eab308" stroke-width="1.5"/>
+                                <polygon points="70,75 90,55 75,15 65,25" fill="#fde047" stroke="#ca8a04" stroke-width="1.5"/>
+                            </svg>
+                            <p class="text-xs font-semibold text-stone-700 mt-1.5">หน้าตัดเรียบ</p>
+                        </div>
+                        <div class="shape-card" id="card-prism" onclick="selectShape('prism')">
+                            <svg viewBox="0 0 100 80">
+                                <polygon points="20,70 80,70 50,20" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+                                <polygon points="50,20 80,70 95,50 65,10" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+                            </svg>
+                            <p class="text-xs font-semibold text-stone-700 mt-1.5">กองแนวยาว</p>
+                        </div>
+                        <div class="shape-card" id="card-cone" onclick="selectShape('cone')">
+                            <svg viewBox="0 0 100 80">
+                                <ellipse cx="50" cy="70" rx="35" ry="10" fill="#ffedd5" stroke="#f97316" stroke-width="1.5"/>
+                                <path d="M 15 70 L 50 15 L 85 70" fill="#ffedd5" fill-opacity="0.8" stroke="#f97316" stroke-width="1.5"/>
+                            </svg>
+                            <p class="text-xs font-semibold text-stone-700 mt-1.5">ทรงกรวย</p>
+                        </div>
+                        <div class="shape-card" id="card-cuboid" onclick="selectShape('cuboid')">
+                            <svg viewBox="0 0 100 80">
+                                <polygon points="20,40 60,40 80,25 40,25" fill="#f5f5f4" stroke="#a8a29e" stroke-width="1.5"/>
+                                <polygon points="20,40 60,40 60,75 20,75" fill="#e7e5e4" stroke="#78716c" stroke-width="1.5"/>
+                                <polygon points="60,40 80,25 80,60 60,75" fill="#d6d3d1" stroke="#57534e" stroke-width="1.5"/>
+                            </svg>
+                            <p class="text-xs font-semibold text-stone-700 mt-1.5">กองในคอก</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. กรอกขนาดกะระยะ -->
+                <div class="bg-white border-2 border-stone-200 shadow-sm rounded-xl p-4 md:p-5 relative mt-1">
+                    <div class="absolute -top-3 left-4 bg-white px-2 text-sm font-bold text-yellow-600 flex items-center gap-1">
+                        <span class="bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs shadow-sm">3</span>
+                        กรอกขนาดที่กะระยะ (เมตร)
+                    </div>
+                   
+                    <div class="mt-3">
+                        <!-- ฟอร์มปริซึมสามเหลี่ยม -->
+                        <div id="form-prism" class="input-group space-y-3 md:space-y-4">
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความกว้างฐาน (W):</label>
+                                <input type="number" id="prism-w" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความยาวกอง (L):</label>
+                                <input type="number" id="prism-l" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความสูงยอด (H):</label>
+                                <input type="number" id="prism-h" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                        </div>
+                        <!-- ฟอร์มรูปกรวย -->
+                        <div id="form-cone" class="input-group space-y-3 md:space-y-4">
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">รัศมีฐาน (R):</label>
+                                <input type="number" id="cone-r" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความสูงยอด (H):</label>
+                                <input type="number" id="cone-h" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                        </div>
+                        <!-- ฟอร์มหน้าตัดเรียบ -->
+                        <div id="form-truncated" class="input-group active space-y-3 md:space-y-4">
+                            <div class="grid grid-cols-2 gap-3 bg-amber-50/70 p-3 rounded-lg border border-amber-200">
+                                <div>
+                                    <label class="block text-xs text-stone-700 mb-1">กว้างฐานล่าง (W1):</label>
+                                    <input type="number" id="trunc-w1" inputmode="decimal" step="any" min="0" class="w-full p-2.5 border border-amber-200 rounded-lg focus:ring-2 focus:ring-yellow-500 bg-white transition" placeholder="เมตร">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-stone-700 mb-1">ยาวฐานล่าง (L1):</label>
+                                    <input type="number" id="trunc-l1" inputmode="decimal" step="any" min="0" class="w-full p-2.5 border border-amber-200 rounded-lg focus:ring-2 focus:ring-yellow-500 bg-white transition" placeholder="เมตร">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3 bg-yellow-50/70 p-3 rounded-lg border border-yellow-200">
+                                <div>
+                                    <label class="block text-xs text-stone-700 mb-1">กว้างยอดบน (W2):</label>
+                                    <input type="number" id="trunc-w2" inputmode="decimal" step="any" min="0" class="w-full p-2.5 border border-yellow-200 rounded-lg focus:ring-2 focus:ring-yellow-500 bg-white transition" placeholder="เมตร">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-stone-700 mb-1">ยาวยอดบน (L2):</label>
+                                    <input type="number" id="trunc-l2" inputmode="decimal" step="any" min="0" class="w-full p-2.5 border border-yellow-200 rounded-lg focus:ring-2 focus:ring-yellow-500 bg-white transition" placeholder="เมตร">
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3 pt-1">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-bold text-stone-800 text-right">ความสูงกอง (H):</label>
+                                <input type="number" id="trunc-h" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border-2 border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                        </div>
+                        <!-- ฟอร์มสี่เหลี่ยม -->
+                        <div id="form-cuboid" class="input-group space-y-3 md:space-y-4">
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความกว้างคอก (W):</label>
+                                <input type="number" id="cuboid-w" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ความยาวคอก (L):</label>
+                                <input type="number" id="cuboid-l" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <label class="w-2/5 sm:w-1/3 text-sm font-medium text-stone-700 text-right">ระดับความสูง (H):</label>
+                                <input type="number" id="cuboid-h" inputmode="decimal" step="any" min="0" class="w-3/5 sm:w-2/3 p-3 bg-stone-50 border border-stone-300 rounded-lg focus:ring-2 focus:ring-yellow-500 transition" placeholder="เมตร">
+                            </div>
+                        </div>
+                    </div>
+                   
+                    <!-- แถบปุ่มคำนวณ และ ล้างข้อมูล (ปุ่มทอง) -->
+                    <div class="mt-5 flex gap-3" id="action-btn-group">
+                        <button type="button" onclick="calculate()" class="flex-1 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 text-slate-900 font-extrabold py-3.5 px-4 rounded-lg shadow-lg shadow-yellow-500/30 transition flex justify-center items-center gap-2 active:scale-[0.98]">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 md:h-6 md:w-6 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                            </svg>
+                            คำนวณน้ำหนัก
+                        </button>
+                        <button type="button" onclick="clearAll()" class="w-20 md:w-24 bg-stone-200 hover:bg-stone-300 text-stone-700 font-semibold py-3.5 px-3 rounded-lg shadow transition flex justify-center items-center gap-1 active:scale-[0.98]">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            ล้าง
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ผลลัพธ์ (Dark Luxury Card) -->
+                <div id="resultCard" class="hidden bg-gradient-to-br from-slate-900 to-black text-white rounded-xl p-5 md:p-6 shadow-2xl relative overflow-hidden mt-2 border border-yellow-900/50">
+                    <!-- Background accent -->
+                    <div class="absolute -right-10 -top-10 opacity-[0.03] text-yellow-500 pointer-events-none">
+                        <svg width="200" height="200" viewBox="0 0 100 100"><rect width="100" height="100" fill="currentColor"/></svg>
+                    </div>
+                   
+                    <h3 class="text-base md:text-lg text-stone-300 mb-4 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-yellow-500 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>
+                        ผลการประเมิน
+                    </h3>
+                   
+                    <div class="grid grid-cols-2 gap-4 mb-5 border-b border-slate-700/80 pb-5">
+                        <div>
+                            <p class="text-sm text-stone-400">ปริมาตร</p>
+                            <p class="text-xl md:text-2xl font-bold text-amber-100"><span id="result-vol">0.00</span> <span class="text-sm font-normal text-stone-500">m³</span></p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-stone-400">น้ำหนัก (กิโลกรัม)</p>
+                            <p class="text-xl md:text-2xl font-bold text-yellow-400"><span id="result-kg">0</span> <span class="text-sm font-normal text-yellow-700">kg</span></p>
+                        </div>
+                    </div>
+                   
+                    <div class="text-center mb-5">
+                        <p class="text-sm text-stone-400 mb-1">น้ำหนักรวมโดยประมาณ</p>
+                        <div class="inline-block bg-slate-900/80 rounded-xl px-6 md:px-8 py-3 border border-yellow-700/30 shadow-inner">
+                            <p class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-600 tracking-tight drop-shadow-sm"><span id="result-ton">0.00</span> <span class="text-xl md:text-2xl font-medium text-yellow-200 ml-1">ตัน</span></p>
+                        </div>
+                    </div>
+
+                    <!-- แถบปุ่ม Export -->
+                    <div id="export-buttons" class="grid grid-cols-2 gap-3 pt-4 border-t border-slate-700/80">
+                        <button type="button" onclick="saveAsImage()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-stone-200 py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition text-sm active:scale-[0.98]">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-yellow-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            บันทึกเป็นรูป
+                        </button>
+                        <button type="button" onclick="shareImage()" class="bg-gradient-to-r from-yellow-600 to-yellow-700 hover:from-yellow-500 hover:to-yellow-600 border border-yellow-500/50 text-white py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition text-sm shadow-md active:scale-[0.98]">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-yellow-100 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                            </svg>
+                            แชร์
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ----------------------------------------------------
+        // ฐานข้อมูลเชื้อเพลิง
+        // ----------------------------------------------------
+        const fuelDatabase = {
+            "Chip": [
+                { id: "c1", name: "ไม้ปีก-ยาง-Slab Debarker", dry: 199.30, mc: 75.0 },
+                { id: "c2", name: "ไม้ปีก-สวน-Slab Debarker", dry: 171.51, mc: 75.0 },
+                { id: "c3", name: "ไม้ฟืน-ยาง-Slab Debarker", dry: 187.09, mc: 75.0 },
+                { id: "c4", name: "ไม้ฟืน-สวน-Slab Debarker", dry: 171.55, mc: 75.0 },
+                { id: "c5", name: "ไม้ปีก-ยาง-PB", dry: 199.30, mc: 73.0 },
+                { id: "c6", name: "ไม้ฟืนพารา-Market", dry: 195.33, mc: 75.0 },
+                { id: "c7", name: "ไม้ฟืน-ยาง-MDF", dry: 172.89, mc: 75.0 }
+            ],
+            "Chip Veneer": [
+                { id: "cv1", name: "Chip Veneer", dry: 145.90, mc: 75.0 }
+            ],
+            "เปลือกไม้": [
+                { id: "b1", name: "ไม้ปีก-ยาง-Slab Debarker", dry: 336.35, mc: 66.0 },
+                { id: "b2", name: "ไม้ปีก-สวน Slab Debarker", dry: 138.24, mc: 90.0 },
+                { id: "b3", name: "ไม้ฟืน-ยาง Slab Debarker", dry: 280.71, mc: 91.3 },
+                { id: "b4", name: "ไม้ฟืน-สวน-Slab Debarker", dry: 138.24, mc: 93.1 },
+                { id: "b5", name: "ไม้ปีก-ยาง-PB", dry: 227.72, mc: 65.3 },
+                { id: "b6", name: "ไม้ฟืน-ยาง-MDF", dry: 280.71, mc: 77.3 }
+            ],
+            "Undersize": [
+                { id: "u1", name: "PB (Dyna1)", dry: 205.09, mc: 80.2 },
+                { id: "u2", name: "MDF", dry: 138.36, mc: 80.0 },
+                { id: "u3", name: "OSB", dry: 205.09, mc: 80.0 }
+            ],
+            "Other's": [
+                { id: "o1", name: "เศษ Trim PB", dry: 213.13, mc: 40.0 },
+                { id: "o2", name: "เศษ Trim MDF", dry: 157.52, mc: 40.0 },
+                { id: "o3", name: "Fiber Reject", dry: 116.45, mc: 40.0 },
+                { id: "o4", name: "Board Reject-PB", dry: 199.12, mc: 30.0 },
+                { id: "o5", name: "Board Reject-MDF", dry: 179.51, mc: 28.2 }
+            ]
+        };
+
+        // ตัวแปรสำหรับสถานะของแอป
+        let currentShape = 'truncated';
+        let lastCalc = null;
+        let currentMaterialObj = null;
+
+        const shapeLabels = {
+            prism: 'กองแนวยาว (ปริซึมสามเหลี่ยม)',
+            cone: 'ทรงกรวย',
+            truncated: 'กองหน้าตัดเรียบ (Frustum)',
+            cuboid: 'กองในคอก (สี่เหลี่ยม)'
+        };
+
+        // Detect iOS
+        function isIOS() {
+            return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        }
+
+        // Initialization
+        function initMaterialDropdown() {
+            const select = document.getElementById('materialSelect');
+            select.innerHTML = '';
+            
+            for (const group in fuelDatabase) {
+                const optGroup = document.createElement('optgroup');
+                optGroup.label = "กลุ่ม: " + group;
+                
+                fuelDatabase[group].forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item.id;
+                    option.text = item.name;
+                    option.dataset.group = group;
+                    option.dataset.dry = item.dry;
+                    option.dataset.mc = item.mc;
+                    optGroup.appendChild(option);
+                });
+                select.appendChild(optGroup);
+            }
+            
+            const customOption = document.createElement('option');
+            customOption.value = 'custom';
+            customOption.text = '-- กำหนดค่า Wet Bulk Density เอง --';
+            customOption.style.fontWeight = 'bold';
+            select.appendChild(customOption);
+
+            handleMaterialChange();
+        }
+
+        function findMaterialById(id) {
+            for (const group in fuelDatabase) {
+                const found = fuelDatabase[group].find(item => item.id === id);
+                if (found) return { ...found, groupName: group };
+            }
+            return null;
+        }
+
+        function handleMaterialChange() {
+            const select = document.getElementById('materialSelect');
+            const val = select.value;
+            const inputMc = document.getElementById('input-mc');
+            const inputWet = document.getElementById('input-wet');
+            const normalPanel = document.getElementById('normal-panel');
+            const customPanel = document.getElementById('custom-panel');
+            
+            if (val === 'custom') {
+                currentMaterialObj = { name: "กำหนดค่าเอง", dry: 0, mc: 0, isCustom: true };
+                document.getElementById('display-dry').innerText = "-";
+                inputMc.value = "";
+                inputWet.value = "";
+                
+                // สลับ Panel โชว์ช่องกรอกชื่อ
+                normalPanel.classList.add('hidden');
+                customPanel.classList.remove('hidden');
+                
+                // สลับสไตล์เป็นช่องกรอกได้
+                inputWet.classList.remove('bg-gradient-to-r', 'from-slate-800', 'to-slate-900', 'text-yellow-400', 'border-yellow-500/50');
+                inputWet.classList.add('bg-white', 'text-stone-900', 'border-yellow-500', 'focus:ring-2', 'focus:ring-yellow-500');
+                
+                // ให้ Cursor ไปกระพริบรอที่ช่องกรอกชื่อ
+                setTimeout(() => document.getElementById('custom-material-name').focus(), 50);
+            } else {
+                currentMaterialObj = findMaterialById(val);
+                document.getElementById('display-dry').innerText = currentMaterialObj.dry.toFixed(2);
+                inputMc.value = currentMaterialObj.mc.toFixed(1);
+                
+                // สลับ Panel กลับมาหน้าจอปกติ
+                customPanel.classList.add('hidden');
+                normalPanel.classList.remove('hidden');
+                
+                // คืนค่ารูปแบบ Input Wet
+                inputWet.classList.remove('bg-white', 'text-stone-900', 'border-yellow-500', 'focus:ring-2', 'focus:ring-yellow-500');
+                inputWet.classList.add('bg-gradient-to-r', 'from-slate-800', 'to-slate-900', 'text-yellow-400', 'border-yellow-500/50');
+                
+                calculateWetDensity();
+            }
+        }
+
+        function calculateWetDensity() {
+            if (currentMaterialObj && !currentMaterialObj.isCustom) {
+                const dry = currentMaterialObj.dry;
+                let mc = parseFloat(document.getElementById('input-mc').value);
+                
+                if (isNaN(mc) || mc < 0) mc = 0;
+                
+                // สูตร: Wet = Dry * (1 + MC/100)
+                const wet = dry * (1 + (mc / 100));
+                document.getElementById('input-wet').value = wet.toFixed(2);
+            }
+        }
+
+        function handleManualWetChange() {
+            // เมื่อพิมพ์แก้ช่อง Wet Bulk เอง จะล้างค่า %MC เพื่อแสดงว่าไม่ได้ใช้ความชื้นคำนวณแล้ว
+            if (currentMaterialObj && !currentMaterialObj.isCustom) {
+                document.getElementById('input-mc').value = '';
+            }
+        }
+
+        const imageUpload = document.getElementById('imageUpload');
+        const imagePreview = document.getElementById('imagePreview');
+        const imagePreviewContainer = document.getElementById('imagePreviewContainer');
+        const uploadSection = document.getElementById('upload-section');
+
+        imageUpload.addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.src = e.target.result;
+                    imagePreviewContainer.classList.remove('hidden');
+                    uploadSection.classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function removeImage() {
+            imagePreview.src = '';
+            imageUpload.value = '';
+            imagePreviewContainer.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+        }
+
+        function selectShape(shapeId) {
+            currentShape = shapeId;
+            document.querySelectorAll('.shape-card').forEach(card => card.classList.remove('selected'));
+            document.getElementById('card-' + shapeId).classList.add('selected');
+            document.querySelectorAll('.input-group').forEach(el => el.classList.remove('active'));
+            document.getElementById('form-' + shapeId).classList.add('active');
+            document.getElementById('resultCard').classList.add('hidden');
+        }
+
+        function showToast(message) {
+            let toast = document.getElementById('app-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'app-toast';
+                toast.className = 'fixed top-5 left-1/2 -translate-x-1/2 z-[10001] bg-slate-900 text-yellow-300 border border-yellow-500/60 px-5 py-3 rounded-xl shadow-2xl text-sm font-medium text-center max-w-[90vw] transition-opacity duration-300';
+                document.body.appendChild(toast);
+            }
+            toast.innerText = message;
+            toast.style.opacity = '1';
+            toast.style.display = 'block';
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(function() {
+                toast.style.opacity = '0';
+                setTimeout(function() { toast.style.display = 'none'; }, 300);
+            }, 3000);
+        }
+
+        function clearAll() {
+            document.getElementById('confirm-clear-modal').classList.add('show');
+            setTimeout(function() { document.getElementById('btn-confirm-clear').focus(); }, 50);
+        }
+
+        function closeConfirmClear() {
+            document.getElementById('confirm-clear-modal').classList.remove('show');
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeConfirmClear();
+        });
+
+        function doClearAll() {
+            closeConfirmClear();
+            removeImage();
+            document.getElementById('assessorName').value = '';
+            document.getElementById('remarkInput').value = '';
+            document.getElementById('custom-material-name').value = '';
+            
+            const matSelect = document.getElementById('materialSelect');
+            matSelect.selectedIndex = 0;
+            handleMaterialChange();
+            
+            selectShape('truncated');
+            document.querySelectorAll('#form-prism input, #form-cone input, #form-truncated input, #form-cuboid input').forEach(input => {
+                input.value = '';
+            });
+            document.getElementById('resultCard').classList.add('hidden');
+            lastCalc = null;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast('ล้างข้อมูลเรียบร้อยแล้ว');
+        }
+
+        function calculate() {
+            const density = parseFloat(document.getElementById('input-wet').value);
+            
+            if (isNaN(density) || density <= 0) {
+                showToast('กรุณาระบุค่า Wet Bulk Density ที่ถูกต้อง หรือตรวจสอบ %MCdry อีกครั้ง');
+                return;
+            }
+            
+            let volume = 0;
+            let isValid = true;
+            let dims = {};
+
+            try {
+                if (currentShape === 'prism') {
+                    const w = parseFloat(document.getElementById('prism-w').value) || 0;
+                    const l = parseFloat(document.getElementById('prism-l').value) || 0;
+                    const h = parseFloat(document.getElementById('prism-h').value) || 0;
+                    if (w <= 0 || l <= 0 || h <= 0) isValid = false;
+                    volume = 0.5 * w * l * h;
+                    dims = { 'ความกว้างฐาน (W)': w, 'ความยาวกอง (L)': l, 'ความสูงยอด (H)': h };
+                } else if (currentShape === 'cone') {
+                    const r = parseFloat(document.getElementById('cone-r').value) || 0;
+                    const h = parseFloat(document.getElementById('cone-h').value) || 0;
+                    if (r <= 0 || h <= 0) isValid = false;
+                    volume = (1/3) * Math.PI * Math.pow(r, 2) * h;
+                    dims = { 'รัศมีฐาน (R)': r, 'ความสูงยอด (H)': h };
+                } else if (currentShape === 'truncated') {
+                    const w1 = parseFloat(document.getElementById('trunc-w1').value) || 0;
+                    const l1 = parseFloat(document.getElementById('trunc-l1').value) || 0;
+                    const w2 = parseFloat(document.getElementById('trunc-w2').value) || 0;
+                    const l2 = parseFloat(document.getElementById('trunc-l2').value) || 0;
+                    const h = parseFloat(document.getElementById('trunc-h').value) || 0;
+                    if (w1 <= 0 || l1 <= 0 || h <= 0) isValid = false;
+                    const areaBase = w1 * l1;
+                    const areaTop = w2 * l2;
+                    volume = (1/3) * h * (areaBase + areaTop + Math.sqrt(areaBase * areaTop));
+                    dims = { 'กว้างฐานล่าง (W1)': w1, 'ยาวฐานล่าง (L1)': l1, 'กว้างยอดบน (W2)': w2, 'ยาวยอดบน (L2)': l2, 'ความสูงกอง (H)': h };
+                } else if (currentShape === 'cuboid') {
+                    const w = parseFloat(document.getElementById('cuboid-w').value) || 0;
+                    const l = parseFloat(document.getElementById('cuboid-l').value) || 0;
+                    const h = parseFloat(document.getElementById('cuboid-h').value) || 0;
+                    if (w <= 0 || l <= 0 || h <= 0) isValid = false;
+                    volume = w * l * h;
+                    dims = { 'ความกว้างคอก (W)': w, 'ความยาวคอก (L)': l, 'ระดับความสูง (H)': h };
+                }
+
+                if (!isValid || volume <= 0) {
+                    showToast('กรุณากรอกขนาดกะระยะให้ครบถ้วนและมากกว่า 0 ก่อนคำนวณครับ');
+                    return;
+                }
+
+                const weightKg = volume * density;
+                const weightTon = weightKg / 1000;
+                const resultCard = document.getElementById('resultCard');
+                resultCard.classList.remove('hidden');
+
+                document.getElementById('result-vol').innerText = volume.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                document.getElementById('result-kg').innerText = Math.round(weightKg).toLocaleString('en-US');
+                document.getElementById('result-ton').innerText = weightTon.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+                let materialLabelStr = '';
+                if (currentMaterialObj.isCustom) {
+                    const customName = document.getElementById('custom-material-name').value.trim() || 'กำหนดเอง';
+                    materialLabelStr = `${customName} (กำหนดเอง)`;
+                } else {
+                    const mcRaw = document.getElementById('input-mc').value.trim();
+                    if (mcRaw === '') {
+                        materialLabelStr = `${currentMaterialObj.name} (กำหนด Wet เอง)`;
+                    } else {
+                        materialLabelStr = `${currentMaterialObj.name} (%MC: ${mcRaw}%)`;
+                    }
+                }
+
+                const assessorNameInput = document.getElementById('assessorName').value.trim();
+                const finalAssessorName = assessorNameInput !== '' ? assessorNameInput : 'ไม่ระบุ';
+                const remarkInput = document.getElementById('remarkInput').value.trim();
+                const finalRemark = remarkInput !== '' ? remarkInput : '-';
+
+                lastCalc = {
+                    assessorName: finalAssessorName,
+                    remark: finalRemark,
+                    shapeLabel: shapeLabels[currentShape],
+                    materialGroup: currentMaterialObj.isCustom ? 'กำหนดเอง' : currentMaterialObj.groupName,
+                    materialLabel: materialLabelStr,
+                    density: density,
+                    dims: dims,
+                    volume: volume,
+                    weightKg: weightKg,
+                    weightTon: weightTon,
+                    hasImage: !imagePreviewContainer.classList.contains('hidden') && !!imagePreview.src && imagePreview.src.startsWith('data:'),
+                    imageSrc: imagePreview.src
+                };
+
+                setTimeout(function() {
+                    resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 100);
+            } catch (error) {
+                console.error(error);
+                showToast('เกิดข้อผิดพลาดในการคำนวณ ตรวจสอบตัวเลขอีกครั้ง');
+            }
+        }
+
+        // ----------------------------------------------------
+        // Export รูปภาพ (ธีม Dark Luxury Gold)
+        // ----------------------------------------------------
+        function buildExportNode() {
+            const wrap = document.createElement('div');
+            wrap.style.fontFamily = "'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif";
+            wrap.style.boxSizing = 'border-box';
+            wrap.style.background = '#ffffff';
+
+            const dimRows = Object.entries(lastCalc.dims)
+                .map(function(entry) { return entry[0] + ': ' + entry[1] + ' ม.'; })
+                .join(' • ');
+
+            // จัดรูปแบบค่า Wet Bulk Density ให้เป็นทศนิยม 2 ตำแหน่งสำหรับแสดงในรูปสรุปผล
+            const wetBulkFormatted = lastCalc.density.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            const now = new Date();
+            const dateStr = now.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+
+            if (lastCalc.hasImage) {
+                wrap.style.width = '900px';
+                wrap.style.position = 'relative';
+                wrap.style.borderRadius = '16px';
+                wrap.style.overflow = 'hidden';
+                wrap.style.boxShadow = '0 10px 25px rgba(0,0,0,0.3)';
+
+                const remarkHtml = lastCalc.remark !== '-' 
+                    ? '<div style="margin-top:3px; font-size:11.5px; color:#cbd5e1;">หมายเหตุ: ' + lastCalc.remark + '</div>' 
+                    : '';
+
+                wrap.innerHTML = 
+                    '<img src="' + lastCalc.imageSrc + '" style="width:100%; display:block; max-height:700px; object-fit:cover;">' +
+                    '<div style="position:absolute; left:0; right:0; bottom:0; padding:24px 28px; background:linear-gradient(to top, rgba(15,23,42,0.96) 0%, rgba(15,23,42,0.7) 60%, rgba(0,0,0,0) 100%); color:#fff;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:flex-start;">' +
+                            '<div style="font-size:14px; opacity:0.95; margin-bottom:6px; margin-right:10px; color:#fde047; font-weight:600;">' + lastCalc.shapeLabel + ' <span style="color:#cbd5e1; font-weight:normal; padding:0 4px;">•</span> <span style="color:#fde68a; font-weight:600;">[' + lastCalc.materialGroup + ']</span> <span style="color:#f8fafc; font-weight:500;">' + lastCalc.materialLabel + '</span></div>' +
+                            '<div style="font-size:13px; margin-bottom:6px; background-color:rgba(15,23,42,0.5); padding:6px 12px; border-radius:8px; text-align:right; border:1px solid rgba(253,224,71,0.2); backdrop-filter:blur(2px);">' +
+                                '<div style="color:#f8fafc;">ผู้ประเมิน: <b style="color:#fef08a;">' + lastCalc.assessorName + '</b></div>' +
+                                remarkHtml +
+                            '</div>' +
+                        '</div>' +
+                        '<div style="font-size:12px; opacity:0.8; margin-bottom:14px; color:#e2e8f0;">' + dimRows + '</div>' +
+                        '<div style="display:flex; align-items:flex-end; gap:28px; flex-wrap:wrap;">' +
+                            '<div>' +
+                                '<div style="font-size:12px; opacity:0.7; color:#f8fafc;">ปริมาตร</div>' +
+                                '<div style="font-size:22px; font-weight:700; color:#fef3c7;">' + lastCalc.volume.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' m³</div>' +
+                            '</div>' +
+                            '<div>' +
+                                '<div style="font-size:12px; opacity:0.7; color:#f8fafc;">Wet Bulk Density</div>' +
+                                '<div style="font-size:22px; font-weight:700; color:#fde68a;">' + wetBulkFormatted + ' kg/m³</div>' +
+                            '</div>' +
+                            '<div>' +
+                                '<div style="font-size:12px; opacity:0.7; color:#f8fafc;">น้ำหนัก</div>' +
+                                '<div style="font-size:22px; font-weight:700; color:#fcd34d;">' + Math.round(lastCalc.weightKg).toLocaleString('en-US') + ' kg</div>' +
+                            '</div>' +
+                            '<div>' +
+                                '<div style="font-size:13px; color:#f8fafc; font-weight:500; margin-bottom:2px;">น้ำหนักรวมโดยประมาณ</div>' +
+                                '<div style="font-size:42px; font-weight:800; color:#fbbf24; line-height:1.1; text-shadow:0 2px 10px rgba(245,158,11,0.3);">' + lastCalc.weightTon.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' <span style="font-size:20px; font-weight:600; color:#f8fafc; text-shadow:none;">ตัน</span></div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div style="font-size:10px; opacity:0.55; margin-top:14px; color:#94a3b8;">วันที่ประเมิน: ' + dateStr + '</div>' +
+                    '</div>';
+            } else {
+                wrap.style.width = '620px';
+                wrap.style.borderRadius = '16px';
+                wrap.style.border = '1px solid #e7e5e4';
+                wrap.style.padding = '28px';
+
+                const dimRowsHtml = Object.entries(lastCalc.dims).map(function(entry) {
+                    return '<tr>' +
+                        '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">' + entry[0] + '</td>' +
+                        '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#292524;">' + entry[1] + ' ม.</td>' +
+                    '</tr>';
+                }).join('');
+
+                wrap.innerHTML = 
+                    '<div style="border-bottom:2px solid #ca8a04; padding-bottom:12px; margin-bottom:12px;">' +
+                        '<div style="font-size:18px; font-weight:800; color:#1c1917;">สรุปผลการประเมินน้ำหนักวัสดุกอง</div>' +
+                        '<div style="font-size:12px; color:#78716c; margin-top:2px;">' + dateStr + '</div>' +
+                    '</div>' +
+                    '<table style="width:100%; border-collapse:collapse; font-size:14px; color:#292524;">' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">ผู้ประเมิน</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:700; border-bottom:1px solid #f5f5f4; color:#1c1917;">' + lastCalc.assessorName + '</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">หมายเหตุ</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#44403c;">' + lastCalc.remark + '</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">รูปทรงกอง</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#292524;">' + lastCalc.shapeLabel + '</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">กลุ่มเชื้อเพลิง</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#292524;">' + lastCalc.materialGroup + '</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">ชนิดเชื้อเพลิง</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#292524;">' + lastCalc.materialLabel + '</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">Wet Bulk Density</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; border-bottom:1px solid #f5f5f4; color:#92400e;">' + wetBulkFormatted + ' kg/m³</td>' +
+                        '</tr>' +
+                        dimRowsHtml +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">ปริมาตร</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; color:#0f172a; border-bottom:1px solid #f5f5f4;">' + lastCalc.volume.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' m³</td>' +
+                        '</tr>' +
+                        '<tr>' +
+                            '<td style="padding:8px 4px; color:#57534e; border-bottom:1px solid #f5f5f4;">น้ำหนัก</td>' +
+                            '<td style="padding:8px 4px; text-align:right; font-weight:600; color:#d97706; border-bottom:1px solid #f5f5f4;">' + Math.round(lastCalc.weightKg).toLocaleString('en-US') + ' kg</td>' +
+                        '</tr>' +
+                        '<tr style="background:#fffbeb;">' +
+                            '<td style="padding:12px 4px; font-weight:700; color:#b45309;">น้ำหนักรวมโดยประมาณ</td>' +
+                            '<td style="padding:12px 4px; text-align:right; font-weight:800; font-size:20px; color:#d97706;">' + lastCalc.weightTon.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' ตัน</td>' +
+                        '</tr>' +
+                    '</table>';
+            }
+            return wrap;
+        }
+
+        function showLoading(show) {
+            const el = document.getElementById('export-loading');
+            if (show) el.classList.add('show');
+            else el.classList.remove('show');
+        }
+
+        function closeIosPreview() {
+            document.getElementById('ios-preview-modal').classList.remove('show');
+            document.getElementById('ios-preview-img').src = '';
+        }
+
+        function generateImageBlob(callback) {
+            if (!lastCalc) {
+                alert('กรุณากดคำนวณน้ำหนักก่อนบันทึกครับ');
+                return;
+            }
+            showLoading(true);
+
+            const node = buildExportNode();
+            node.style.position = 'fixed';
+            node.style.left = '-9999px';
+            node.style.top = '0';
+            node.style.zIndex = '-1';
+            document.body.appendChild(node);
+
+            const scale = isIOS() || window.innerWidth < 768 ? 1.5 : 2;
+
+            setTimeout(function() {
+                html2canvas(node, {
+                    scale: scale,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    imageTimeout: 15000
+                }).then(function(canvas) {
+                    document.body.removeChild(node);
+
+                    canvas.toBlob(function(blob) {
+                        showLoading(false);
+                        if (!blob) {
+                            alert('เกิดข้อผิดพลาดในการสร้างรูปภาพ');
+                            return;
+                        }
+                        callback(blob);
+                    }, 'image/png', 0.95);
+                }).catch(function(err) {
+                    console.error(err);
+                    if (node.parentNode) document.body.removeChild(node);
+                    showLoading(false);
+                    alert('เกิดข้อผิดพลาดในการสร้างรูปภาพ\nลองใหม่อีกครั้งหรือลดขนาดรูปภาพที่อัปโหลด');
+                });
+            }, 150);
+        }
+
+        function saveAsImage() {
+            generateImageBlob(function(blob) {
+                const fileName = 'ประเมินน้ำหนักวัสดุ_' + Date.now() + '.png';
+                if (isIOS()) {
+                    const url = URL.createObjectURL(blob);
+                    const img = document.getElementById('ios-preview-img');
+                    img.src = url;
+                    document.getElementById('ios-preview-modal').classList.add('show');
+                } else {
+                    fallbackSave(blob, fileName);
+                }
+            });
+        }
+
+        function shareImage() {
+            generateImageBlob(function(blob) {
+                const fileName = 'ประเมินน้ำหนักวัสดุ_' + Date.now() + '.png';
+                const file = new File([blob], fileName, { type: 'image/png' });
+                const shareData = {
+                    files: [file],
+                    title: 'ผลการประเมินน้ำหนักวัสดุกอง',
+                    text: 'น้ำหนักโดยประมาณ ' + lastCalc.weightTon.toLocaleString('en-US', {minimumFractionDigits: 2}) + ' ตัน'
+                };
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    navigator.share(shareData).catch(function(err) {
+                        if (err.name !== 'AbortError') {
+                            if (isIOS()) {
+                                const url = URL.createObjectURL(blob);
+                                document.getElementById('ios-preview-img').src = url;
+                                document.getElementById('ios-preview-modal').classList.add('show');
+                            } else {
+                                fallbackSave(blob, fileName);
+                            }
+                        }
+                    });
+                } else {
+                    if (isIOS()) {
+                        const url = URL.createObjectURL(blob);
+                        document.getElementById('ios-preview-img').src = url;
+                        document.getElementById('ios-preview-modal').classList.add('show');
+                    } else {
+                        fallbackSave(blob, fileName);
+                        alert('เบราว์เซอร์นี้ไม่รองรับการแชร์โดยตรง\nระบบได้บันทึกรูปให้แทนแล้ว');
+                    }
+                }
+            });
+        }
+
+        function fallbackSave(blob, fileName) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(function() {
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            }, 200);
+        }
+
+        window.onload = function() {
+            initMaterialDropdown();
+        };
+    </script>
+</body>
+</html>
